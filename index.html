@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>답글 분석 대시보드</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #ffffff;
+    --bg2: #f5f5f3;
+    --bg3: #eeede9;
+    --text: #1a1a18;
+    --text2: #6b6b67;
+    --text3: #9c9c97;
+    --border: rgba(0,0,0,0.10);
+    --border2: rgba(0,0,0,0.18);
+    --radius: 8px;
+    --radius-lg: 12px;
+    --accent: #378ADD;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a;
+      --bg2: #262624;
+      --bg3: #2e2e2b;
+      --text: #f0efe9;
+      --text2: #9c9c97;
+      --text3: #6b6b67;
+      --border: rgba(255,255,255,0.10);
+      --border2: rgba(255,255,255,0.18);
+    }
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg3);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  .page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 2rem 1.25rem 4rem;
+  }
+
+  /* ── Header ── */
+  .header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 1.75rem;
+  }
+  .header-title { font-size: 22px; font-weight: 600; color: var(--text); }
+  .header-sub { font-size: 13px; color: var(--text2); margin-top: 3px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  /* ── Buttons ── */
+  .btn {
+    padding: 8px 18px;
+    font-size: 13px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    border: 1px solid var(--border2);
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+    transition: background 0.12s, opacity 0.12s;
+  }
+  .btn:hover { background: var(--bg2); }
+  .btn-primary {
+    background: var(--text);
+    color: var(--bg);
+    border-color: transparent;
+  }
+  .btn-primary:hover { opacity: 0.82; background: var(--text); }
+
+  /* ── Upload zone ── */
+  .upload-zone {
+    border: 1.5px dashed var(--border2);
+    border-radius: var(--radius-lg);
+    padding: 1.75rem;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.12s;
+    margin-bottom: 1rem;
+    background: var(--bg);
+  }
+  .upload-zone:hover, .upload-zone.drag { background: var(--bg2); border-color: var(--accent); }
+  .upload-zone input { display: none; }
+  .upload-icon { font-size: 28px; margin-bottom: 8px; }
+  .upload-main { font-size: 14px; font-weight: 500; color: var(--text); margin-bottom: 4px; }
+  .upload-hint { font-size: 12px; color: var(--text3); }
+
+  /* ── File list ── */
+  .file-list { margin-bottom: 1rem; display: flex; flex-direction: column; gap: 4px; }
+  .file-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 12px;
+    background: var(--bg2);
+    border-radius: var(--radius);
+    font-size: 12px;
+    color: var(--text2);
+  }
+  .file-item span:first-child { color: var(--text); font-weight: 500; }
+
+  /* ── Metrics ── */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+    margin-bottom: 1.25rem;
+  }
+  .metric {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .metric-label { font-size: 12px; color: var(--text2); margin-bottom: 5px; }
+  .metric-value { font-size: 24px; font-weight: 600; color: var(--text); line-height: 1.1; }
+  .metric-sub { font-size: 11px; color: var(--text3); margin-top: 3px; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .card-title { font-size: 14px; font-weight: 500; color: var(--text); margin-bottom: 1rem; }
+
+  /* ── Two-col grid ── */
+  .grid2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 1rem;
+  }
+  @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+
+  /* ── Legend ── */
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  .leg { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text2); }
+  .leg-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  /* ── Topic bars ── */
+  .topic-row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .topic-name { font-size: 12px; color: var(--text2); width: 64px; flex-shrink: 0; text-align: right; }
+  .bar-wrap { flex: 1; background: var(--bg2); border-radius: 4px; height: 14px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+  .bar-count { font-size: 11px; color: var(--text3); width: 22px; text-align: right; flex-shrink: 0; }
+
+  /* ── Insight ── */
+  .insight-label { font-size: 12px; font-weight: 500; color: var(--text2); margin-bottom: 6px; letter-spacing: 0.03em; }
+  .insight-text { font-size: 14px; color: var(--text); line-height: 1.7; }
+
+  /* ── Empty state ── */
+  .empty { text-align: center; padding: 3rem 1rem; color: var(--text3); font-size: 14px; }
+
+  /* ── Print ── */
+  @media print {
+    body { background: white; }
+    .upload-zone, .file-list, .btn-row, .header .btn-row { display: none !important; }
+    .card, .metric { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <div class="header">
+    <div>
+      <div class="header-title">답글 분석 대시보드</div>
+      <div class="header-sub">주제별 활동 타임라인 및 인사이트</div>
+    </div>
+    <div class="btn-row">
+      <button class="btn" onclick="document.getElementById('fileInput').click()">+ 로그 추가</button>
+      <button class="btn btn-primary" onclick="window.print()">PDF 내보내기</button>
+    </div>
+  </div>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="dropZone"
+    onclick="document.getElementById('fileInput').click()"
+    ondragover="onDragOver(event)"
+    ondragleave="onDragLeave(event)"
+    ondrop="onDrop(event)">
+    <input type="file" id="fileInput" multiple accept=".txt" onchange="loadFiles(this.files)">
+    <div class="upload-icon">📂</div>
+    <div class="upload-main">로그 파일을 드래그하거나 클릭해서 업로드</div>
+    <div class="upload-hint" id="uploadHint">reply_log_YYYY-MM-DD.txt 형식 · 현재 샘플 데이터 표시 중</div>
+  </div>
+
+  <!-- File list -->
+  <div class="file-list" id="fileList"></div>
+
+  <!-- Metrics -->
+  <div class="metrics" id="metrics"></div>
+
+  <!-- Line chart -->
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <div class="card-title" style="margin-bottom:0">날짜별 주제 활동량</div>
+      <div class="legend" id="legend" style="margin-bottom:0"></div>
+    </div>
+    <div style="position:relative;width:100%;height:260px">
+      <canvas id="lineChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Donut + Bars -->
+  <div class="grid2">
+    <div class="card" style="margin-bottom:0">
+      <div class="card-title">주제별 누적 비중</div>
+      <div style="position:relative;width:100%;height:210px">
+        <canvas id="donutChart"></canvas>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <div class="card-title">주제별 순위</div>
+      <div id="topicBars"></div>
+    </div>
+  </div>
+
+  <!-- Insight -->
+  <div class="card" style="margin-top:1rem">
+    <div class="insight-label">자동 인사이트</div>
+    <div class="insight-text" id="insightText"></div>
+  </div>
+
+</div>
+
+<script>
+const TOPICS  = ["인공지능","파이썬","게임","음악","여행","음식","일상"];
+const COLORS  = ["#378ADD","#1D9E75","#D85A30","#D4537E","#BA7517","#639922","#7F77DD"];
+
+const SAMPLE = {
+  "2024-01-08":{"인공지능":1,"파이썬":1,"일상":1},
+  "2024-01-09":{"인공지능":2,"게임":1,"음악":1,"여행":1},
+  "2024-01-10":{"인공지능":2,"파이썬":1,"게임":1,"음악":1},
+  "2024-01-11":{"인공지능":1,"파이썬":1,"게임":2,"여행":1,"음식":1,"일상":1},
+  "2024-01-12":{"인공지능":3,"파이썬":2,"여행":2,"음식":1},
+  "2024-01-13":{"파이썬":1,"게임":1,"음악":2,"일상":2},
+  "2024-01-14":{"인공지능":2,"음식":2,"여행":1,"일상":1}
+};
+
+let timeline = JSON.parse(JSON.stringify(SAMPLE));
+let lineInst = null, donutInst = null;
+
+/* ── 로그 파싱 ── */
+function parseLog(text) {
+  const result = {};
+  text.split('\n').forEach(line => {
+    const parts = line.split('|');
+    if (parts.length < 2) return;
+    const ts = parts[0].trim().split(' ');
+    if (!ts[0] || !/^\d{4}-\d{2}-\d{2}$/.test(ts[0])) return;
+    const date = ts[0];
+    if (!result[date]) result[date] = {};
+    TOPICS.forEach(t => {
+      if (line.includes(t)) result[date][t] = (result[date][t] || 0) + 1;
+    });
+  });
+  return result;
+}
+
+/* ── 파일 로드 ── */
+function loadFiles(files) {
+  timeline = {};
+  const fl = document.getElementById('fileList');
+  fl.innerHTML = '';
+  let done = 0;
+  Array.from(files).forEach(file => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const parsed = parseLog(e.target.result);
+      Object.entries(parsed).forEach(([date, topics]) => {
+        if (!timeline[date]) timeline[date] = {};
+        Object.entries(topics).forEach(([t, c]) => {
+          timeline[date][t] = (timeline[date][t] || 0) + c;
+        });
+      });
+      fl.innerHTML += `<div class="file-item"><span>${file.name}</span><span>${Object.keys(parsed).length}일치 로드됨</span></div>`;
+      if (++done === files.length) {
+        document.getElementById('uploadHint').textContent = `${files.length}개 파일 로드 완료`;
+        render();
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+}
+
+/* ── 드래그 앤 드롭 ── */
+function onDragOver(e)  { e.preventDefault(); document.getElementById('dropZone').classList.add('drag'); }
+function onDragLeave(e) { document.getElementById('dropZone').classList.remove('drag'); }
+function onDrop(e)      { e.preventDefault(); onDragLeave(e); loadFiles(e.dataTransfer.files); }
+
+/* ── 통계 ── */
+function getStats() {
+  const totals = {};
+  TOPICS.forEach(t => totals[t] = 0);
+  const dates = Object.keys(timeline).sort();
+  dates.forEach(d => {
+    Object.entries(timeline[d]).forEach(([t, c]) => { if (totals[t] !== undefined) totals[t] += c; });
+  });
+  return { totals, dates };
+}
+
+/* ── 렌더 ── */
+function render() {
+  const { totals, dates } = getStats();
+  const total     = Object.values(totals).reduce((a, b) => a + b, 0);
+  const active    = dates.length;
+  const most      = TOPICS.reduce((a, b) => totals[a] >= totals[b] ? a : b);
+  const least     = TOPICS.reduce((a, b) => totals[a] <= totals[b] ? a : b);
+
+  /* metrics */
+  document.getElementById('metrics').innerHTML = `
+    <div class="metric"><div class="metric-label">총 답글</div><div class="metric-value">${total}</div><div class="metric-sub">전체 기간</div></div>
+    <div class="metric"><div class="metric-label">활동 일수</div><div class="metric-value">${active}</div><div class="metric-sub">일</div></div>
+    <div class="metric"><div class="metric-label">최다 주제</div><div class="metric-value" style="font-size:18px">${most}</div><div class="metric-sub">${totals[most]}회</div></div>
+    <div class="metric"><div class="metric-label">일평균</div><div class="metric-value">${active ? (total/active).toFixed(1) : 0}</div><div class="metric-sub">회/일</div></div>
+  `;
+
+  /* legend */
+  document.getElementById('legend').innerHTML = TOPICS.map((t, i) =>
+    `<span class="leg"><span class="leg-dot" style="background:${COLORS[i]}"></span>${t}</span>`
+  ).join('');
+
+  /* line chart */
+  if (lineInst) lineInst.destroy();
+  lineInst = new Chart(document.getElementById('lineChart'), {
+    type: 'line',
+    data: {
+      labels: dates,
+      datasets: TOPICS.map((t, i) => ({
+        label: t,
+        data: dates.map(d => (timeline[d] || {})[t] || 0),
+        borderColor: COLORS[i],
+        backgroundColor: COLORS[i] + '22',
+        borderWidth: 2,
+        pointRadius: 3,
+        tension: 0.35,
+        fill: false
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { font: { size: 11 }, autoSkip: true, maxRotation: 45 }, grid: { display: false } },
+        y: { beginAtZero: true, ticks: { font: { size: 11 }, stepSize: 1 }, grid: { color: 'rgba(128,128,128,0.08)' } }
+      }
+    }
+  });
+
+  /* donut */
+  if (donutInst) donutInst.destroy();
+  const act = TOPICS.filter(t => totals[t] > 0);
+  donutInst = new Chart(document.getElementById('donutChart'), {
+    type: 'doughnut',
+    data: {
+      labels: act,
+      datasets: [{ data: act.map(t => totals[t]), backgroundColor: act.map((_, i) => COLORS[i]), borderWidth: 0 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => `${ctx.label}: ${ctx.raw}회 (${Math.round(ctx.raw / total * 100)}%)` } }
+      }
+    }
+  });
+
+  /* bars */
+  const maxC = Math.max(...TOPICS.map(t => totals[t]), 1);
+  document.getElementById('topicBars').innerHTML = [...TOPICS]
+    .sort((a, b) => totals[b] - totals[a])
+    .map(t => `
+      <div class="topic-row">
+        <div class="topic-name">${t}</div>
+        <div class="bar-wrap"><div class="bar-fill" style="width:${Math.round(totals[t]/maxC*100)}%;background:${COLORS[TOPICS.indexOf(t)]}"></div></div>
+        <div class="bar-count">${totals[t]}</div>
+      </div>
+    `).join('');
+
+  /* insight */
+  document.getElementById('insightText').textContent = total === 0
+    ? '아직 데이터가 없습니다. 로그 파일을 업로드해 주세요.'
+    : `이번 분석 기간(${dates[0]} ~ ${dates[dates.length-1]}) 동안 총 ${total}회의 답글이 기록되었습니다. `
+    + `'${most}' 관련 대화가 ${totals[most]}회로 가장 많았고, `
+    + `'${least}' 주제는 ${totals[least]}회로 가장 적게 언급되었습니다. `
+    + `하루 평균 ${(total/active).toFixed(1)}회의 활동이 있었습니다.`;
+}
+
+render();
+</script>
+</body>
+</html>
